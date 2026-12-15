@@ -33,7 +33,8 @@ export async function searchMcmod(query: string, limit = 12): Promise<McmodResou
     const head = /<div class="head">[\s\S]*?<a[^>]+href="(https:\/\/www\.mcmod\.cn\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(block);
     if (!head) continue;
     const url = head[1]!;
-    if (!/^https:\/\/www\.mcmod\.cn\/(class|item|modpack|post|collection|index)\//.test(url)) continue;
+    // MC百科接入只做模组检索：/class/ 是模组条目，物品/整合包/教程等不进入结果。
+    if (!/^https:\/\/www\.mcmod\.cn\/class\//.test(url)) continue;
     const title = decodeHtml(head[2]!);
     const body = /<div class="body">([\s\S]*?)<\/div>/.exec(block)?.[1] ?? "";
     const summary = decodeHtml(body).slice(0, 300);

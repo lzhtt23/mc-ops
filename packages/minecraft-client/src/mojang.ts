@@ -93,9 +93,10 @@ export async function readInstalledVersionJson(rootDir: string, versionId: strin
 }
 
 function libraryKey(library: Library): string {
-  const [coords] = library.name.split("@");
-  const parts = coords!.split(":");
-  return [parts[0], parts[1], parts[3] ?? ""].join(":");
+  // Keep the version in the key. Legacy manifests (1.12.2) carry both a
+  // Windows/Linux LWJGL 2.9.4 artifact and an OSX-only 2.9.2 artifact; keying
+  // only by group:artifact let the later OSX-only entry hide the real library.
+  return `${library.name}|${library.natives ? "natives" : "artifact"}`;
 }
 
 export async function resolveVersionChain(rootDir: string, versionId: string): Promise<ResolvedVersion> {
