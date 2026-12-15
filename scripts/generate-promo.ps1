@@ -145,4 +145,18 @@ Add-Shot $g "08-game-library.jpg" 760 590 760 250 20
 $bmp.Save((Join-Path $outDir "03-release.jpg"), [System.Drawing.Imaging.ImageFormat]::Jpeg)
 $g.Dispose(); $bmp.Dispose()
 
+# End card
+$end = New-Base 1920 1080; $bmp = $end[0]; $g = $end[1]
+Add-Logo $g "apps\desktop\src\main\assets\icon.png" 160 146 164
+Add-Text $g "MC·OPS" 370 166 64 "#F4F8F5" "Bold" 700
+Add-Text $g "LOCAL MINECRAFT LAUNCHER & SERVER DESK" 372 244 20 "#A7EA6C" "Regular" 900
+Add-Text $g "本地优先，" 160 448 72 "#F4F8F5" "Bold" 900
+Add-Text $g "数据自己掌握。" 160 542 72 "#A7EA6C" "Bold" 1000
+Add-Text $g "微软正版登录 · Forge / NeoForge · 资源中心 · 皮肤披风 · AI 模组工坊" 164 680 28 "#C0CCC3" "Regular" 1500
+Add-Pill $g "PUBLIC PREVIEW" 164 770 24
+Add-Text $g "github.com/lzhtt23/mc-ops" 420 778 24 "#A7EA6C" "Bold" 900
+Add-Text $g "MIT License · Windows x64" 164 864 20 "#71877A" "Regular" 900
+$bmp.Save((Join-Path $outDir "04-endcard.jpg"), [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$g.Dispose(); $bmp.Dispose()
+
 Write-Output "Generated promotional images in $outDir"
