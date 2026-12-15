@@ -1,6 +1,7 @@
 {
   "name": "mc-ops",
   "version": "0.3.0",
+  "license": "MIT",
   "private": true,
   "description": "MC-Ops — 本地 Minecraft Java 服务器一键开服与可视化管服工具",
   "scripts": {

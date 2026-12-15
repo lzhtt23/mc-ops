@@ -2,6 +2,10 @@
 
 本地 Minecraft Java 版启动器与服务器工作台。界面与常驻后台服务分离：关闭窗口后服务器继续运行；游戏启动器和开服管理共用一个桌面入口。
 
+![MC-Ops 0.3.0](docs/promo/01-hero.jpg)
+
+> **MC-Ops** 把版本安装、正版/离线启动、模组与资源下载、皮肤披风、AI 模组创作和服务器管理收进一个本地桌面入口。数据保存在本机，窗口关闭后服务器继续运行。
+
 > 当前版本为 **0.3.0 预览版**。在 0.2.0 离线启动器基础上新增微软正版登录底座、Forge/NeoForge 官方安装器接入、Modrinth 资源中心与必需依赖安装、皮肤/披风工作室、AI 模组源码生成。部分需要真实账号或外部网络的链路仍需实际环境验收，详见“当前验证状态”。
 
 ## 界面预览
@@ -17,6 +21,8 @@
 ## 游戏启动器
 
 ### 0.3.0 新增
+
+![MC-Ops 功能总览](docs/promo/02-features.jpg)
 
 - 微软正版账户：BYO Azure Client ID、设备码登录、Xbox/XSTS/Minecraft 会话、加密刷新、在线启动与服务器加入。
 - Forge / NeoForge：官方版本目录、官方 installer 下载校验、原版基底、`--installClient` 静默安装和生成版本注册。
@@ -63,6 +69,8 @@
 服务器默认监听 `127.0.0.1`，可在实例设置中开启局域网监听。公网暴露需要用户自行配置防火墙、反向代理和访问控制。
 
 ## 运行与构建
+
+![MC-Ops 0.3.0 发布图](docs/promo/03-release.jpg)
 
 环境：Windows 10/11 x64、Node.js 22+、pnpm 11。
 
@@ -143,3 +151,9 @@ pnpm test
 ```
 
 真实联网验收不默认执行，避免普通测试依赖 Mojang/Paper/GitHub 网络。可用界面手动完成，或按 `packages/daemon/test/daemon.integration.test.ts` 和 `packages/minecraft-client/test/client.test.ts` 的流程扩展。
+
+## 许可证
+
+本项目使用 MIT License，与 `tts_reader` 阅读器项目一致。详见 [LICENSE](LICENSE)。
+
+Copyright (c) 2026 Lzh1106
