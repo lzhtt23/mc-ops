@@ -4,9 +4,9 @@
 
 ![MC-Ops 0.3.0](docs/promo/01-hero.jpg)
 
-[![MC-Ops 0.3.0 宣传视频](docs/promo/video-poster.jpg)](docs/promo/MC-Ops-0.3.0-promo.mp4)
+[![MC-Ops 0.3.0 完整功能巡览](docs/promo/full-tour-poster.jpg)](docs/promo/MC-Ops-0.3.0-full-tour.mp4)
 
-> 19 秒 1080p 宣传片：[在线播放 / 下载](docs/promo/MC-Ops-0.3.0-promo.mp4)
+> 41 秒 1080p 完整功能巡览：[在线播放 / 下载](docs/promo/MC-Ops-0.3.0-full-tour.mp4) · 19 秒短版：[预告片](docs/promo/MC-Ops-0.3.0-promo.mp4)
 
 > **MC-Ops** 把版本安装、正版/离线启动、模组与资源下载、皮肤披风、AI 模组创作和服务器管理收进一个本地桌面入口。数据保存在本机，窗口关闭后服务器继续运行。
 
