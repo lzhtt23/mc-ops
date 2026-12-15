@@ -1,0 +1,14 @@
+{
+  "name": "@mcops/minecraft-client",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mcops/contracts": "workspace:*",
+    "@mcops/providers": "workspace:*",
+    "extract-zip": "^2.0.1"
+  }
+}

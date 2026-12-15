@@ -1,0 +1,22 @@
+{
+  "name": "@mcops/daemon",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/daemon.cjs",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node dist/daemon.cjs"
+  },
+  "dependencies": {
+    "@mcops/contracts": "workspace:*",
+    "@mcops/minecraft-client": "workspace:*",
+    "@mcops/providers": "workspace:*",
+    "extract-zip": "^2.0.1",
+    "tar": "^7.4.0"
+  }
+}

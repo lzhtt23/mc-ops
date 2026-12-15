@@ -1,0 +1,20 @@
+{
+  "name": "mc-ops",
+  "version": "0.3.0",
+  "private": true,
+  "description": "MC-Ops — 本地 Minecraft Java 服务器一键开服与可视化管服工具",
+  "scripts": {
+    "build": "pnpm --filter @mcops/daemon build && pnpm --filter @mcops/desktop build",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev:web": "pnpm --filter @mcops/desktop dev",
+    "start:daemon": "pnpm --filter @mcops/daemon dev",
+    "start:desktop": "pnpm --filter @mcops/desktop start"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@mcops/desktop",
+  "version": "0.3.0",
+  "private": true,
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs && vite build",
+    "dev": "vite --port 5173",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@mcops/contracts": "workspace:*",
+    "@mcops/daemon": "workspace:*",
+    "@mcops/minecraft-auth": "workspace:*",
+    "@mcops/minecraft-modstudio": "workspace:*",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "45.7.0",
+    "vite": "^6.0.0"
+  }
+}

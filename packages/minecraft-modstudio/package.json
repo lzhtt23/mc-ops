@@ -1,0 +1,7 @@
+{
+  "name": "@mcops/minecraft-modstudio",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts"
+}
