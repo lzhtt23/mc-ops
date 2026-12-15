@@ -224,28 +224,28 @@ const CF_API = "https://api.curseforge.com/v1";
 const CF_CLASS: Record<ContentKind, number> = { mod: 6, resourcepack: 12, shader: 6552 };
 const CF_LOADER: Record<string, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
 
-function cfHeaders(): Record<string, string> {
-  const key = process.env.CURSEFORGE_API_KEY?.trim();
+function cfHeaders(apiKey?: string): Record<string, string> {
+  const key = apiKey?.trim() || process.env.CURSEFORGE_API_KEY?.trim();
   if (!key) throw new Error("未配置 CurseForge API Key。请设置环境变量 CURSEFORGE_API_KEY 后重启 MC-Ops");
   return { "x-api-key": key, accept: "application/json", "user-agent": USER_AGENT };
 }
 
-async function cfJson<T>(url: string): Promise<T> {
+async function cfJson<T>(url: string, apiKey?: string): Promise<T> {
   let response: Response;
-  try { response = await fetch(url, { headers: cfHeaders() }); }
+  try { response = await fetch(url, { headers: cfHeaders(apiKey) }); }
   catch (error) { throw new Error(`无法连接 CurseForge：${error instanceof Error ? error.message : String(error)}`); }
   if (!response.ok) throw new Error(`CurseForge 请求失败（HTTP ${response.status}）`);
   return await response.json() as T;
 }
 
-export async function searchCurseForge(options: { query: string; kind: ContentKind; mcVersion: string; loader?: string; limit?: number }): Promise<ContentProject[]> {
+export async function searchCurseForge(options: { query: string; kind: ContentKind; mcVersion: string; loader?: string; limit?: number; apiKey?: string }): Promise<ContentProject[]> {
   const params = new URLSearchParams({
     gameId: "432", searchFilter: options.query.trim(), classId: String(CF_CLASS[options.kind]), pageSize: String(Math.min(30, options.limit ?? 12)), index: "0", sortField: "2", sortOrder: "desc",
   });
   if (options.mcVersion) params.set("gameVersion", options.mcVersion);
   const loaderType = options.loader ? CF_LOADER[options.loader] : undefined;
   if (options.kind === "mod" && loaderType) params.set("modLoaderType", String(loaderType));
-  const data = await cfJson<{ data?: Array<{ id: number; slug: string; name: string; summary: string; logo?: { thumbnailUrl?: string }; authors?: Array<{ name: string }>; downloadCount?: number; categories?: Array<{ name: string }> }> }>(`${CF_API}/mods/search?${params}`);
+  const data = await cfJson<{ data?: Array<{ id: number; slug: string; name: string; summary: string; logo?: { thumbnailUrl?: string }; authors?: Array<{ name: string }>; downloadCount?: number; categories?: Array<{ name: string }> }> }>(`${CF_API}/mods/search?${params}`, options.apiKey);
   return (data.data ?? []).map((item) => ({
     projectId: String(item.id), slug: String(item.slug ?? item.id), title: String(item.name ?? ""), description: String(item.summary ?? ""),
     iconUrl: item.logo?.thumbnailUrl ?? null, author: item.authors?.[0]?.name ?? "CurseForge", downloads: item.downloadCount ?? 0, follows: 0,
@@ -259,12 +259,12 @@ interface CurseForgeFile {
   dependencies?: Array<{ modId: number; relationType: number }>;
 }
 
-async function cfFiles(projectId: string, mcVersion: string, loader?: string): Promise<CurseForgeFile[]> {
+async function cfFiles(projectId: string, mcVersion: string, loader?: string, apiKey?: string): Promise<CurseForgeFile[]> {
   if (!/^\d+$/.test(projectId)) throw new Error("无效的 CurseForge 项目 ID");
   const params = new URLSearchParams({ gameVersion: mcVersion, pageSize: "50" });
   const loaderType = loader ? CF_LOADER[loader] : undefined;
   if (loaderType) params.set("modLoaderType", String(loaderType));
-  const data = await cfJson<{ data?: CurseForgeFile[] }>(`${CF_API}/mods/${projectId}/files?${params}`);
+  const data = await cfJson<{ data?: CurseForgeFile[] }>(`${CF_API}/mods/${projectId}/files?${params}`, apiKey);
   return data.data ?? [];
 }
 
@@ -277,8 +277,8 @@ export async function listCurseForgeVersions(projectId: string, options: { mcVer
   }));
 }
 
-export async function installCurseForgeContent(gameDir: string, kind: ContentKind, projectId: string, versionId: string | undefined, mcVersion: string, loader?: string): Promise<ContentFile[]> {
-  const files = await cfFiles(projectId, mcVersion, loader);
+export async function installCurseForgeContent(gameDir: string, kind: ContentKind, projectId: string, versionId: string | undefined, mcVersion: string, loader?: string, apiKey?: string): Promise<ContentFile[]> {
+  const files = await cfFiles(projectId, mcVersion, loader, apiKey);
   const file = versionId ? files.find((item) => String(item.id) === versionId) : files[0];
   if (!file) throw new Error("没有找到匹配的 CurseForge 文件");
   const url = file.downloadUrl || `https://edge.forgecdn.net/files/${Math.floor(file.id / 1000)}/${file.id % 1000}/${encodeURIComponent(file.fileName)}`;

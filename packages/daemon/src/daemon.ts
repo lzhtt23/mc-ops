@@ -347,7 +347,7 @@ export class Daemon implements RpcHandler {
       case "backups.pin":
         return this.backups.pin(assertId(p.id), String(p.backupId ?? ""), p.pinned === true);
       default:
-        if (method.startsWith("games.")) return this.games.request(method, params);
+        if (method.startsWith("games.") || method === "content.mcmod.search") return this.games.request(method, params);
         throw new AppError("UNKNOWN_METHOD", `未知操作：${method}`);
     }
   }

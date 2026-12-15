@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installClientVersion } from "../src/installer";
 import { detectShaderSupport, installCurseForgeContent, installModrinthContent, installModrinthContentWithDependencies, listContentFiles, listModrinthVersions, searchCurseForge, searchModrinth } from "../src/content";
+import { searchMcmod } from "../src/mcmod";
 import { scanMinecraftRoot } from "../src/import";
 import { buildLaunchPlan } from "../src/launch";
-import { resolveVersionChain } from "../src/mojang";
+import { readInstalledVersionJson, resolveVersionChain } from "../src/mojang";
 import { importMod, listMods, removeMod, setModEnabled } from "../src/mods";
 import { offlineProfile, offlineUuid, ruleAllows } from "../src/util";
 
@@ -50,6 +51,13 @@ describe("offline account and rules", () => {
 });
 
 describe("version chain and launch plan", () => {
+  it("accepts PCL/CurseForge display names with spaces while rejecting traversal", async () => {
+    const root = await tempRoot();
+    await writeVersion(root, "DeceasedCraft - Urban Zombie Apocalypse", { id: "DeceasedCraft - Urban Zombie Apocalypse", mainClass: "x" });
+    expect((await readInstalledVersionJson(root, "DeceasedCraft - Urban Zombie Apocalypse")).id).toBe("DeceasedCraft - Urban Zombie Apocalypse");
+    await expect(readInstalledVersionJson(root, "../escape")).rejects.toThrow("版本目录名不安全");
+    await expect(readInstalledVersionJson(root, "bad:name")).rejects.toThrow("版本目录名不安全");
+  });
   it("merges a Fabric child version and builds classpath and placeholders", async () => {
     const root = await tempRoot();
     const vanilla = {
@@ -279,5 +287,17 @@ describe("Modrinth content center", () => {
     const files = await installCurseForgeContent(gameDir, "mod", "123", undefined, "1.21.1", "forge");
     expect(files[0]).toMatchObject({ fileName: "jei.jar" });
     delete process.env.CURSEFORGE_API_KEY;
+  });
+});
+
+describe("MC百科 metadata search", () => {
+  it("parses public search result entries and decodes HTML", async () => {
+    const html = `<div class="search-result-list"><div class="result-item"><div class="head"><div class="class-category"></div><a target="_blank" href="https://www.mcmod.cn/class/2021.html"><em>机械</em><em>动力</em> (Create)</a></div><div class="body">围绕<em>机械</em>与自动化的模组&nbsp;示例</div><div class="foot"><span class="info"><span>快照时间：</span><span class="value">2026-11-25</span></span></div></div></div>`;
+    const fakeFetch = vi.fn(async () => new Response(html, { status: 200 })) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", fakeFetch);
+    const rows = await searchMcmod("机械动力", 5);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ title: "机械动力 (Create)", url: "https://www.mcmod.cn/class/2021.html", snapshotAt: "2026-11-25" });
+    expect(rows[0]?.summary).toContain("围绕机械与自动化的模组 示例");
   });
 });

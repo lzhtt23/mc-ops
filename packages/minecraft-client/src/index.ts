@@ -6,3 +6,4 @@ export * from "./installer";
 export * from "./import";
 export * from "./mods";
 export * from "./content";
+export * from "./mcmod";

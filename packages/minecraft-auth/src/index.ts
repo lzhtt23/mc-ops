@@ -162,6 +162,36 @@ export class MicrosoftAuth {
     return this.device;
   }
 
+  getAuthorizationUrl(redirectUri: string, state: string, codeChallenge?: string): string {
+    const params = new URLSearchParams({
+      client_id: this.options.clientId,
+      response_type: "code",
+      redirect_uri: redirectUri,
+      response_mode: "query",
+      scope: SCOPE,
+      state,
+    });
+    if (codeChallenge) {
+      params.set("code_challenge", codeChallenge);
+      params.set("code_challenge_method", "S256");
+    }
+    return `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?${params}`;
+  }
+
+  async loginWithAuthorizationCode(code: string, redirectUri: string, codeVerifier?: string): Promise<StoredAuth> {
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: this.options.clientId,
+      code,
+      redirect_uri: redirectUri,
+      scope: SCOPE,
+    });
+    if (codeVerifier) body.set("code_verifier", codeVerifier);
+    const token = await this.json<TokenResponse>(TOKEN_URL, body);
+    if (!token.access_token || !token.refresh_token) throw this.oauthError(token);
+    return this.completeLogin(token.access_token, token.refresh_token);
+  }
+
   async pollDeviceCode(): Promise<PollResult> {
     if (!this.device) throw new AuthError("没有进行中的设备码登录", "NO_DEVICE_CODE");
     const now = Date.now();

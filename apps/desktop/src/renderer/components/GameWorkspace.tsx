@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Box, ChevronRight, CircleStop, Download, FileArchive, FolderOpen, Gamepad2, HardDrive, LoaderCircle, Package, Play, Plus, RefreshCw, Search, Settings2, ShieldAlert, Sparkles, TerminalSquare, Trash2, UserRound, Wrench } from "lucide-react";
-import type { ContentFile, ContentKind, ContentProject, GameAccount, GameInstanceRecord, GameInstanceView, GameProgress, LogLine, ModEntry } from "@mcops/contracts";
+import { AlertTriangle, Box, ChevronRight, CircleStop, Download, ExternalLink, FileArchive, FolderOpen, Gamepad2, HardDrive, LoaderCircle, Package, Play, Plus, RefreshCw, Search, Settings2, ShieldAlert, Sparkles, TerminalSquare, Trash2, UserRound, Wrench } from "lucide-react";
+import type { ContentFile, ContentKind, ContentProject, GameAccount, GameInstanceRecord, GameInstanceView, GameProgress, LogLine, McmodResource, ModEntry } from "@mcops/contracts";
 import { bridge, errorMessage, rpc } from "../api";
 import { ConfirmDialog } from "./Dialogs";
 
@@ -190,7 +190,10 @@ function ContentBrowser({ selected, onToast }: { selected: GameInstanceView; onT
   const [loading, setLoading] = useState(false);
   const [installing, setInstalling] = useState<string | null>(null);
   const [shaderState, setShaderState] = useState<{ supported: boolean; reason: string } | null>(null);
-  const [source, setSource] = useState<"modrinth" | "curseforge">("modrinth");
+  const [source, setSource] = useState<"modrinth" | "curseforge" | "mcmod">("modrinth");
+  const [cfKey, setCfKey] = useState("");
+  const [cfConfigured, setCfConfigured] = useState(false);
+  const [mcmod, setMcmod] = useState<McmodResource[]>([]);
 
   const loadInstalled = async (nextKind: ContentKind) => {
     try { setInstalled(await rpc("games.content.list", { id: selected.id, kind: nextKind })); }
@@ -199,8 +202,13 @@ function ContentBrowser({ selected, onToast }: { selected: GameInstanceView; onT
   const search = async (nextKind = kind, text = query) => {
     setLoading(true);
     try {
-      const list = await rpc("games.content.search", { query: text, kind: nextKind, mcVersion: selected.mcVersion, loader: selected.loader, limit: 18, source });
-      setItems(list);
+      if (source === "mcmod") {
+        const list = text.trim() ? await rpc("content.mcmod.search", { query: text, limit: 18 }) : [];
+        setMcmod(list); setItems([]);
+      } else {
+        const list = await rpc("games.content.search", { query: text, kind: nextKind, mcVersion: selected.mcVersion, loader: selected.loader, limit: 18, source: source === "curseforge" ? "curseforge" : "modrinth" });
+        setItems(list); setMcmod([]);
+      }
     } catch (error) { onToast(errorMessage(error), "error"); }
     finally { setLoading(false); }
   };
@@ -209,25 +217,33 @@ function ContentBrowser({ selected, onToast }: { selected: GameInstanceView; onT
     if (kind === "shader") rpc("games.content.capabilities", { id: selected.id, kind }).then(setShaderState).catch(() => setShaderState(null));
     else setShaderState(null);
   }, [selected.id, kind, source]);
+  useEffect(() => { rpc("content.settings.get", {}).then((cfg) => setCfConfigured(cfg.hasCurseForgeKey)).catch(() => undefined); }, []);
 
   const install = async (project: ContentProject) => {
     setInstalling(project.projectId);
     try {
-      const files = await rpc("games.content.install", { id: selected.id, kind, projectId: project.projectId, source });
+      const files = await rpc("games.content.install", { id: selected.id, kind, projectId: project.projectId, source: source === "curseforge" ? "curseforge" : "modrinth" });
       setInstalled(files);
       onToast(`已安装 ${project.title}`, "success");
     } catch (error) { onToast(errorMessage(error), "error"); }
     finally { setInstalling(null); }
   };
+  const saveCurseForgeKey = async () => {
+    try {
+      await rpc("content.settings.set", { curseForgeKey: cfKey });
+      setCfConfigured(Boolean(cfKey.trim())); setCfKey(""); onToast("CurseForge 密钥已加密保存", "success");
+    } catch (error) { onToast(errorMessage(error), "error"); }
+  };
   return (
     <div className="tab-stack content-browser">
       <div className="section-head"><div><h3>下载模组与资源</h3><p>Modrinth 官方目录 · 自动按 {selected.mcVersion} 与 {selected.loader} 过滤 · 下载后校验 SHA-512</p></div><div className="head-actions"><button className="btn ghost small" onClick={() => void loadInstalled(kind)}><RefreshCw size={14} /> 已安装 {installed.length}</button></div></div>
       <div className="content-tabs">{CONTENT_TABS.map((item) => <button key={item.id} className={kind === item.id ? "active" : ""} onClick={() => { setKind(item.id); setQuery(""); }}><strong>{item.label}</strong><small>{item.hint}</small></button>)}</div>
-      <div className="source-switch"><button className={source === "modrinth" ? "active" : ""} onClick={() => setSource("modrinth")}>Modrinth</button><button className={source === "curseforge" ? "active" : ""} onClick={() => setSource("curseforge")}>CurseForge</button><span>{source === "curseforge" ? "需要环境变量 CURSEFORGE_API_KEY" : "开放 API · 无需密钥"}</span></div>
+      <div className="source-switch"><button className={source === "modrinth" ? "active" : ""} onClick={() => setSource("modrinth")}>Modrinth</button><button className={source === "curseforge" ? "active" : ""} onClick={() => setSource("curseforge")}>CurseForge</button><button className={source === "mcmod" ? "active" : ""} onClick={() => setSource("mcmod")}>MC百科</button><span>{source === "curseforge" ? (cfConfigured ? "CurseForge 密钥已加密保存" : "需要在下方配置 CurseForge API Key") : source === "mcmod" ? "中文模组资料索引" : "开放 API · 无需密钥"}</span></div>
+      {source === "curseforge" && <div className="cf-config"><input className="input" type="password" value={cfKey} onChange={(e) => setCfKey(e.target.value)} placeholder={cfConfigured ? "输入新密钥可覆盖已保存密钥" : "CurseForge API Key（x-api-key）"} /><button className="btn ghost small" onClick={() => void saveCurseForgeKey()}>保存密钥</button></div>}
       <div className="content-search"><div className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void search()} placeholder={`搜索${CONTENT_TABS.find((item) => item.id === kind)?.label}…`} /></div><button className="btn primary small" onClick={() => void search()} disabled={loading}>{loading ? <LoaderCircle size={14} className="spin" /> : <Search size={14} />} 搜索</button></div>
-      {items.length > 0 ? <div className="content-grid">{items.map((project) => <article className="content-card" key={project.projectId}>{project.iconUrl ? <img src={project.iconUrl} alt="" /> : <span className="content-icon"><Package size={20} /></span>}<div className="content-copy"><div className="content-title"><strong>{project.title}</strong><span>{project.author}</span></div><p>{project.description}</p><div className="content-meta"><span>{project.downloads.toLocaleString()} 次下载</span><span>{project.categories.slice(0, 3).join(" · ")}</span></div></div><button className="btn primary small" onClick={() => void install(project)} disabled={installing !== null}>{installing === project.projectId ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />} 安装{installed.some((file) => file.fileName.toLowerCase().includes(project.slug.toLowerCase())) ? " / 更新" : ""}</button></article>)}</div> : <div className="backup-empty"><Package size={32} strokeWidth={1.3} /><h4>{loading ? "正在读取 Modrinth…" : "没有找到匹配内容"}</h4><p>尝试更换关键词，或确认实例版本与加载器是否在 Modrinth 有支持。</p></div>}
-      {kind === "shader" && shaderState && <div className={`inline-alert ${shaderState.supported ? "neutral" : "warning"}`}><AlertTriangle size={14} /> {shaderState.reason}</div>}
-      <div className="inline-alert neutral">{source === "modrinth" ? "Modrinth 必需前置模组会自动安装，可选依赖不会自动加入。" : "CurseForge 通过可选 API Key 接入；必需前置自动解析本轮只对 Modrinth 启用。"} 光影需要 Iris 或 OptiFine；资源包与光影下载到实例对应目录。</div>
+      {source === "mcmod" ? (mcmod.length > 0 ? <div className="content-grid">{mcmod.map((item) => <article className="content-card" key={item.url}><span className="content-icon"><FileArchive size={20} /></span><div className="content-copy"><div className="content-title"><strong>{item.title}</strong>{item.snapshotAt && <span>快照 {item.snapshotAt}</span>}</div><p>{item.summary || "MC百科资料条目"}</p><div className="content-meta"><span>MC百科资料</span><span>查看详情与相关链接</span></div></div><button className="btn ghost small" onClick={() => void bridge.openExternal(item.url)}><ExternalLink size={14} /> 查看详情</button></article>)}</div> : <div className="backup-empty"><FileArchive size={32} strokeWidth={1.3} /><h4>{loading ? "正在读取 MC百科…" : "输入关键词搜索 MC百科"}</h4><p>可按模组、物品、整合包、教程关键词搜索，结果会打开 MC百科条目页。</p></div>) : (items.length > 0 ? <div className="content-grid">{items.map((project) => <article className="content-card" key={project.projectId}>{project.iconUrl ? <img src={project.iconUrl} alt="" /> : <span className="content-icon"><Package size={20} /></span>}<div className="content-copy"><div className="content-title"><strong>{project.title}</strong><span>{project.author}</span></div><p>{project.description}</p><div className="content-meta"><span>{project.downloads.toLocaleString()} 次下载</span><span>{project.categories.slice(0, 3).join(" · ")}</span></div></div><button className="btn primary small" onClick={() => void install(project)} disabled={installing !== null}>{installing === project.projectId ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />} 安装{installed.some((file) => file.fileName.toLowerCase().includes(project.slug.toLowerCase())) ? " / 更新" : ""}</button></article>)}</div> : <div className="backup-empty"><Package size={32} strokeWidth={1.3} /><h4>{loading ? `正在读取 ${source === "curseforge" ? "CurseForge" : "Modrinth"}…` : "没有找到匹配内容"}</h4><p>尝试更换关键词，或确认实例版本与加载器是否在对应资源源有支持。</p></div>)}
+      {kind === "shader" && shaderState && source !== "mcmod" && <div className={`inline-alert ${shaderState.supported ? "neutral" : "warning"}`}><AlertTriangle size={14} /> {shaderState.reason}</div>}
+      <div className="inline-alert neutral">{source === "modrinth" ? "Modrinth 必需前置模组会自动安装，可选依赖不会自动加入。" : source === "curseforge" ? "CurseForge 使用应用内加密保存的 API Key；必需前置自动解析本轮只对 Modrinth 启用。" : "MC百科接入的是公开资料索引：提供模组、物品、整合包和教程条目，不直接托管模组下载文件。"} 光影需要 Iris 或 OptiFine；资源包与光影下载到实例对应目录。</div>
     </div>
   );
 }

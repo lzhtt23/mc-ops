@@ -10,6 +10,7 @@ try {
 import { DaemonClient, RpcRemoteError } from "@mcops/daemon/client";
 import { AuthService } from "./auth-service";
 import { AiService } from "./ai-service";
+import { ContentSettingsService } from "./content-settings";
 
 interface Endpoint {
   path: string;
@@ -25,6 +26,7 @@ let daemonChild: ChildProcess | null = null;
 let quitting = false;
 let authService: AuthService | null = null;
 let aiService: AiService | null = null;
+let contentSettings: ContentSettingsService | null = null;
 
 function dataDir(): string {
   if (process.env.MCOPS_DATA_DIR) return resolve(process.env.MCOPS_DATA_DIR);
@@ -187,8 +189,13 @@ function registerIpc(): void {
     if (!client) throw new Error("后台服务尚未连接");
     return await client.request(method, params);
   });
+  contentSettings = new ContentSettingsService(dataDir());
   ipcMain.handle("mcops:invoke", async (_event, method: string, params: unknown) => {
     try {
+      if (method === "auth.beginBrowser") {
+        if (!authService) throw new Error("认证服务尚未就绪");
+        return { ok: true, result: await browserMicrosoftLogin(authService) };
+      }
       if (method === "games.launchMicrosoft") {
         if (!client) return { ok: false, error: { code: "DAEMON_OFFLINE", message: "后台服务尚未连接" } };
         const input = (params ?? {}) as { id?: string; server?: { host: string; port: number } };
@@ -200,6 +207,13 @@ function registerIpc(): void {
       }
       if (method.startsWith("ai.")) {
         return { ok: true, result: await aiService!.handle(method, params) };
+      }
+      if (method.startsWith("content.settings.")) {
+        return { ok: true, result: await contentSettings!.handle(method, params) };
+      }
+      if ((method === "games.content.search" || method === "games.content.install") && (params as { source?: string } | undefined)?.source === "curseforge") {
+        const apiKey = await contentSettings!.getCurseForgeKey();
+        if (apiKey) params = { ...(params as Record<string, unknown>), apiKey };
       }
       if (!client) return { ok: false, error: { code: "DAEMON_OFFLINE", message: "后台服务尚未连接" } };
       return { ok: true, result: await client.request(method, params) };
@@ -234,6 +248,39 @@ function registerIpc(): void {
   });
   ipcMain.handle("mcops:quit", async () => {
     await stopAllAndQuit();
+  });
+}
+
+async function browserMicrosoftLogin(service: AuthService): Promise<{ profile: { id: string; name: string }; expiresAt: number }> {
+  const flow = await service.prepareBrowserLogin();
+  return await new Promise((resolve, reject) => {
+    let settled = false;
+    const win = new BrowserWindow({
+      width: 520,
+      height: 720,
+      ...(mainWindow ? { parent: mainWindow, modal: true } : {}),
+      show: false,
+      title: "微软账户登录 · MC-Ops",
+      autoHideMenuBar: true,
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    });
+    const finish = (callbackUrl: string) => {
+      if (settled) return;
+      settled = true;
+      void service.completeBrowserLogin(callbackUrl).then(resolve, reject).finally(() => { if (!win.isDestroyed()) win.destroy(); });
+    };
+    const inspect = (event: Electron.Event, url: string) => {
+      if (!url.startsWith(flow.redirectUri)) return;
+      event.preventDefault();
+      finish(url);
+    };
+    win.webContents.on("will-redirect", inspect);
+    win.webContents.on("will-navigate", inspect);
+    win.webContents.on("did-navigate", (_event, url) => { if (url.startsWith(flow.redirectUri)) finish(url); });
+    win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: "deny" }; });
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => { if (!settled) { settled = true; reject(new Error("微软登录已取消")); } });
+    void win.loadURL(flow.url).catch((error) => { if (!settled) { settled = true; reject(error); } });
   });
 }
 

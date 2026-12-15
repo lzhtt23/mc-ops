@@ -207,6 +207,12 @@ export interface ContentFile {
   size: number;
   modifiedAt: string;
 }
+export interface McmodResource {
+  title: string;
+  url: string;
+  summary: string;
+  snapshotAt?: string;
+}
 export interface TextureView {
   uuid: string;
   name: string;
@@ -317,6 +323,7 @@ export interface RpcRequests {
   "auth.status": { params: Record<string, never>; result: { clientIdConfigured: boolean; clientId: string; secureStorage: boolean; account: { profile: { id: string; name: string; skins?: Array<{ id: string; state: string; url: string; variant?: string }>; capes?: Array<{ id: string; state: string; url: string; alias?: string }> }; expiresAt: number } | null } };
   "auth.setClientId": { params: { clientId: string }; result: { ok: true } };
   "auth.begin": { params: Record<string, never>; result: { userCode: string; verificationUri: string; interval: number; message: string } };
+  "auth.beginBrowser": { params: Record<string, never>; result: { profile: { id: string; name: string }; expiresAt: number } };
   "auth.poll": { params: Record<string, never>; result: { status: "pending" | "slow_down" | "expired" | "authorized"; interval?: number } };
   "auth.logout": { params: Record<string, never>; result: { ok: true } };
   "auth.textures.lookup": { params: { query: string }; result: TextureView };
@@ -379,6 +386,9 @@ export interface RpcRequests {
   "games.content.install": { params: { id: string; kind: ContentKind; projectId: string; versionId?: string; source?: "modrinth" | "curseforge" }; result: ContentFile[] };
   "games.content.list": { params: { id: string; kind: ContentKind }; result: ContentFile[] };
   "games.content.capabilities": { params: { id: string; kind: ContentKind }; result: { supported: boolean; reason: string } };
+  "content.mcmod.search": { params: { query: string; limit?: number }; result: McmodResource[] };
+  "content.settings.get": { params: Record<string, never>; result: { hasCurseForgeKey: boolean; secureStorage: boolean } };
+  "content.settings.set": { params: { curseForgeKey?: string }; result: { ok: true } };
 }
 
 export type RpcMethod = keyof RpcRequests;

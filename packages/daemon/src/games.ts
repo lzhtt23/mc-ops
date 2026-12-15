@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type {
   ClientVersionInfo,
   GameAccount,
@@ -36,6 +37,7 @@ import {
   detectShaderSupport,
   searchCurseForge,
   installCurseForgeContent,
+  searchMcmod,
   resolveVersionChain,
   scanMinecraftRoot,
   setModEnabled,
@@ -69,6 +71,7 @@ export interface GameServiceOptions {
 }
 
 const SUSPICIOUS: Array<{ pattern: RegExp; category: string; title: string; suggestions: string[] }> = [
+  { pattern: /Timed out trying to setup the Game Window|Failed to initialize graphics window|EARLYDISPLAY.*ERROR DISPLAY/i, category: "display", title: "游戏窗口初始化失败", suggestions: ["确认只启动一个游戏实例后重试", "关闭全屏或降低分辨率后重试", "在 PCL2 中能正常启动时，检查独显与远程桌面虚拟显示器"] },
   { pattern: /OutOfMemoryError|Java heap space/i, category: "memory", title: "游戏内存不足", suggestions: ["提高该实例的最大内存", "减少模组数量或降低渲染距离"] },
   { pattern: /UnsupportedClassVersionError|class file version/i, category: "java", title: "Java 版本与游戏不匹配", suggestions: ["在实例设置中更换正确的 Java 主版本", "让 MC-Ops 重新准备所需 Java"] },
   { pattern: /Missing or unsupported mandatory dependencies|Incompatible mod set|ModResolutionException/i, category: "mods", title: "模组依赖冲突", suggestions: ["在 Mods 页停用最近加入的模组", "检查模组前置与游戏版本"] },
@@ -244,7 +247,7 @@ export class GameService {
       case "games.mods.remove":
         return removeMod(this.record(String(p.id ?? "")).gameDir, String(p.fileName ?? ""));
       case "games.content.search":
-        if (p.source === "curseforge") return searchCurseForge({ query: String(p.query ?? ""), kind: this.contentKind(p.kind), mcVersion: String(p.mcVersion ?? ""), loader: typeof p.loader === "string" ? p.loader : undefined, limit: typeof p.limit === "number" ? p.limit : undefined });
+        if (p.source === "curseforge") return searchCurseForge({ query: String(p.query ?? ""), kind: this.contentKind(p.kind), mcVersion: String(p.mcVersion ?? ""), loader: typeof p.loader === "string" ? p.loader : undefined, limit: typeof p.limit === "number" ? p.limit : undefined, ...(typeof p.apiKey === "string" ? { apiKey: p.apiKey } : {}) });
         return searchModrinth({
           query: String(p.query ?? ""),
           kind: this.contentKind(p.kind),
@@ -260,7 +263,7 @@ export class GameService {
           loader: typeof p.loader === "string" ? p.loader : undefined,
         });
       case "games.content.install":
-        return this.installContent(String(p.id ?? ""), this.contentKind(p.kind), String(p.projectId ?? ""), typeof p.versionId === "string" ? p.versionId : undefined, p.source === "curseforge" ? "curseforge" : "modrinth");
+        return this.installContent(String(p.id ?? ""), this.contentKind(p.kind), String(p.projectId ?? ""), typeof p.versionId === "string" ? p.versionId : undefined, p.source === "curseforge" ? "curseforge" : "modrinth", typeof p.apiKey === "string" ? p.apiKey : undefined);
       case "games.content.list":
         return listContentFiles(this.record(String(p.id ?? "")).gameDir, this.contentKind(p.kind));
       case "games.content.capabilities": {
@@ -268,6 +271,8 @@ export class GameService {
         if (this.contentKind(p.kind) !== "shader") return { supported: true, reason: "当前内容类型不需要额外加载器" };
         return detectShaderSupport(record.gameDir, record.loader, record.versionId);
       }
+      case "content.mcmod.search":
+        return searchMcmod(String(p.query ?? ""), typeof p.limit === "number" ? p.limit : 12);
       default:
         throw new AppError("UNKNOWN_GAME_METHOD", `未知游戏操作：${method}`);
     }
@@ -284,11 +289,11 @@ export class GameService {
     throw new AppError("CONTENT_KIND_INVALID", "不支持的内容类型");
   }
 
-  private async installContent(id: string, kind: ContentKind, projectId: string, versionId: string | undefined, source: "modrinth" | "curseforge") {
+  private async installContent(id: string, kind: ContentKind, projectId: string, versionId: string | undefined, source: "modrinth" | "curseforge", apiKey?: string) {
     const record = this.record(id);
     const status = this.view(record).status;
     if (status === "running" || status === "installing") throw new AppError("GAME_BUSY", "请先结束游戏或等待安装完成，再修改实例内容");
-    if (source === "curseforge") return installCurseForgeContent(record.gameDir, kind, projectId, versionId, record.mcVersion, record.loader);
+    if (source === "curseforge") return installCurseForgeContent(record.gameDir, kind, projectId, versionId, record.mcVersion, record.loader, apiKey);
     return installModrinthContentWithDependencies(record.gameDir, kind, projectId, versionId, record.mcVersion, record.loader, (dependency) => {
       this.emitProgress({ instanceId: id, kind: "install", phase: "依赖", message: `正在安装前置模组 ${dependency}` });
     });
@@ -535,9 +540,14 @@ export class GameService {
         ...(server ? { server } : {}),
       });
       const spec = this.options.commandOverride?.(plan.command, plan.args, plan.cwd) ?? { command: plan.command, args: plan.args };
+      if (process.platform === "win32" && /java\.exe$/i.test(spec.command)) {
+        const javaw = join(dirname(spec.command), "javaw.exe");
+        if (existsSync(javaw)) spec.command = javaw;
+      }
       const child = spawn(spec.command, spec.args, {
         cwd: plan.cwd,
-        windowsHide: true,
+        windowsHide: false,
+        detached: false,
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env },
       });

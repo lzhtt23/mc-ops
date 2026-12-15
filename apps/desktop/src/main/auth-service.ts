@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { safeStorage } from "electron";
+import { createHash, randomBytes } from "node:crypto";
 import { AuthError, MicrosoftAuth, lookupMinecraftTextures, resetMinecraftSkin, setMinecraftCape, uploadMinecraftSkin, type AuthStore, type DeviceCode, type PollResult, type StoredAuth, type TextureProfile } from "@mcops/minecraft-auth";
 
 interface AuthFile {
@@ -66,6 +67,7 @@ export class AuthService {
   private readonly store: EncryptedStore;
   private auth: MicrosoftAuth | null = null;
   private clientId = "";
+  private browserFlow?: { auth: MicrosoftAuth; redirectUri: string; state: string; verifier: string };
 
   constructor(dataDir: string) {
     this.store = new EncryptedStore(join(dataDir, "auth.json"));
@@ -79,6 +81,35 @@ export class AuthService {
   async getOnlineSession(): Promise<{ profile: { id: string; name: string }; accessToken: string }> {
     const account = await this.requireAccount();
     return { profile: { id: account.profile.id, name: account.profile.name }, accessToken: account.accessToken };
+  }
+
+  async prepareBrowserLogin(): Promise<{ url: string; redirectUri: string }> {
+    await this.initialize();
+    if (!this.clientId) throw new AuthError("请先填写 Azure 公共客户端 ID", "CLIENT_ID_REQUIRED");
+    const redirectUri = "https://login.live.com/oauth20_desktop.srf";
+    const auth = new MicrosoftAuth({ clientId: this.clientId, store: this.store });
+    const state = randomBytes(24).toString("base64url");
+    const verifier = randomBytes(64).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    this.browserFlow = { auth, redirectUri, state, verifier };
+    return { url: auth.getAuthorizationUrl(redirectUri, state, challenge), redirectUri };
+  }
+
+  async completeBrowserLogin(callbackUrl: string): Promise<{ profile: { id: string; name: string }; expiresAt: number }> {
+    const flow = this.browserFlow;
+    if (!flow) throw new AuthError("没有进行中的浏览器登录", "NO_BROWSER_FLOW");
+    const params = new URL(callbackUrl).searchParams;
+    if (params.get("state") !== flow.state) throw new AuthError("OAuth state 校验失败", "OAUTH_STATE_MISMATCH");
+    const error = params.get("error");
+    if (error) {
+      this.browserFlow = undefined;
+      throw new AuthError(params.get("error_description") ?? `微软登录失败：${error}`, error.toUpperCase());
+    }
+    const code = params.get("code");
+    if (!code) return Promise.reject(new AuthError("回调中没有授权码", "OAUTH_NO_CODE"));
+    this.browserFlow = undefined;
+    const account = await flow.auth.loginWithAuthorizationCode(code, flow.redirectUri, flow.verifier);
+    return { profile: { id: account.profile.id, name: account.profile.name }, expiresAt: account.expiresAt };
   }
 
   async handle(method: string, params: unknown): Promise<unknown> {

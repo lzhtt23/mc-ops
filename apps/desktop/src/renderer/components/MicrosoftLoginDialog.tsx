@@ -15,6 +15,7 @@ export default function MicrosoftLoginDialog({ onClose, onChanged, onError }: { 
   const [clientId, setClientId] = useState("");
   const [device, setDevice] = useState<DeviceCode | null>(null);
   const [polling, setPolling] = useState(false);
+  const [browserBusy, setBrowserBusy] = useState(false);
   const [message, setMessage] = useState("");
   const timer = useRef<number | null>(null);
 
@@ -50,6 +51,14 @@ export default function MicrosoftLoginDialog({ onClose, onChanged, onError }: { 
       timer.current = window.setInterval(() => void poll(), Math.max(5, code.interval) * 1000);
     } catch (error) { onError(errorMessage(error)); }
   };
+  const browserLogin = async () => {
+    setBrowserBusy(true); setMessage("");
+    try {
+      await rpc("auth.beginBrowser", {});
+      setMessage("微软账户已连接"); await load(); onChanged();
+    } catch (error) { onError(errorMessage(error)); }
+    finally { setBrowserBusy(false); }
+  };
   const save = async () => {
     try {
       await rpc("auth.setClientId", { clientId: clientId.trim() });
@@ -74,9 +83,7 @@ export default function MicrosoftLoginDialog({ onClose, onChanged, onError }: { 
               {status && !status.secureStorage && <p className="field-error">当前系统安全存储不可用，登录令牌不会被保存。</p>}
               {device ? (
                 <div className="device-code-card"><span className="eyebrow">DEVICE CODE</span><strong>{device.userCode}</strong><p>浏览器已打开；没有自动打开时访问 <button className="link-btn" onClick={() => void bridge.openExternal(device.verificationUri)}>{device.verificationUri} <ExternalLink size={12} /></button></p><div className="device-actions"><button className="btn ghost small" onClick={() => void navigator.clipboard.writeText(device.userCode)}><Copy size={14} /> 复制代码</button><button className="btn primary small" onClick={() => void poll()} disabled={polling}><LoaderCircle size={14} className={polling ? "spin" : ""} /> 我已授权，检查</button></div></div>
-              ) : (
-                <button className="btn primary ms-login-btn" onClick={() => void begin()} disabled={!status?.clientIdConfigured}><ShieldCheck size={15} /> 使用微软账户登录</button>
-              )}
+              ) : (<div className="ms-login-options"><button className="btn primary ms-login-btn" onClick={() => void browserLogin()} disabled={!status?.clientIdConfigured || browserBusy}>{browserBusy ? <LoaderCircle size={15} className="spin" /> : <ShieldCheck size={15} />} 内嵌浏览器登录（PCL2 模式）</button><button className="btn ghost small" onClick={() => void begin()} disabled={!status?.clientIdConfigured || browserBusy}>改用设备码登录</button></div>)}
             </>
           )}
           {message && <div className="inline-alert neutral"><Check size={14} /> {message}</div>}

@@ -71,7 +71,19 @@ export async function fetchMojangVersion(version: string, options: DownloadOptio
 }
 
 export async function readInstalledVersionJson(rootDir: string, versionId: string): Promise<VersionJson> {
-  if (!/^[A-Za-z0-9._-]{1,120}$/.test(versionId)) throw new Error("版本目录名不安全");
+  const invalidChars = /[<>:"/\\|?*\u0000-\u001f]/;
+  const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+  if (
+    typeof versionId !== "string" ||
+    versionId.length < 1 ||
+    versionId.length > 120 ||
+    !versionId.trim() ||
+    versionId === "." ||
+    versionId === ".." ||
+    invalidChars.test(versionId) ||
+    /[ .]$/.test(versionId) ||
+    reserved.test(versionId)
+  ) throw new Error("版本目录名不安全");
   const path = join(rootDir, "versions", versionId, `${versionId}.json`);
   try {
     return JSON.parse(await readFile(path, "utf8")) as VersionJson;
