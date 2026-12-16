@@ -3,6 +3,7 @@ export interface McmodResource {
   url: string;
   summary: string;
   snapshotAt?: string;
+  iconUrl?: string;
 }
 
 function decodeHtml(value: string): string {
@@ -37,10 +38,25 @@ export async function searchMcmod(query: string, limit = 12): Promise<McmodResou
     if (!/^https:\/\/www\.mcmod\.cn\/class\//.test(url)) continue;
     const title = decodeHtml(head[2]!);
     const body = /<div class="body">([\s\S]*?)<\/div>/.exec(block)?.[1] ?? "";
-    const summary = decodeHtml(body).slice(0, 300);
+    const summary = decodeHtml(body).replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 260);
     const snapshotAt = /快照时间：[\s\S]*?<span class="value">([^<]+)<\/span>/.exec(block)?.[1]?.trim();
     results.push({ title, url, summary, ...(snapshotAt ? { snapshotAt } : {}) });
     if (results.length >= Math.max(1, Math.min(20, limit))) break;
   }
+  // Enrich the visible cards with the mod cover used by the MC百科 class page.
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(6, results.length) }, async () => {
+    while (cursor < results.length) {
+      const item = results[cursor++]!;
+      try {
+        const response = await fetch(item.url, { headers: { "user-agent": "MC-Ops/0.3.0 (local Minecraft launcher)" }, signal: AbortSignal.timeout(8000) });
+        if (!response.ok) continue;
+        const html = await response.text();
+        const cover = /common-background\s*\{[^}]*background-image\s*:\s*url\(["']?([^"')]+)["']?\)/i.exec(html)?.[1];
+        if (cover) item.iconUrl = cover.startsWith("//") ? `https:${cover}` : cover.replace(/^http:/, "https:");
+      } catch { /* keep the text card when a cover cannot be fetched */ }
+    }
+  });
+  await Promise.all(workers);
   return results;
 }

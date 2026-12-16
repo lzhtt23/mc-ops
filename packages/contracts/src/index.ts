@@ -212,6 +212,7 @@ export interface McmodResource {
   url: string;
   summary: string;
   snapshotAt?: string;
+  iconUrl?: string;
 }
 export interface TextureView {
   uuid: string;

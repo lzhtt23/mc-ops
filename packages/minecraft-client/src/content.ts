@@ -223,6 +223,40 @@ export async function detectShaderSupport(gameDir: string, loader: string, versi
 const CF_API = "https://api.curseforge.com/v1";
 const CF_CLASS: Record<ContentKind, number> = { mod: 6, resourcepack: 12, shader: 6552 };
 const CF_LOADER: Record<string, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
+const CFWIDGET = "https://api.cfwidget.com";
+const cfWidgetCache = new Map<string, Promise<CfwidgetProject>>();
+
+interface CfwidgetProject {
+  id: number; title: string; summary?: string; thumbnail?: string; urls?: { curseforge?: string };
+  downloads?: { total?: number }; categories?: string[];
+  files?: Array<{ id: number; name: string; display?: string; type?: string; version?: string; filesize?: number; uploaded_at?: string; versions?: string[] }>;
+}
+
+async function cfWidget(path: string): Promise<CfwidgetProject> {
+  let pending = cfWidgetCache.get(path);
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(`${CFWIDGET}${path}`, { headers: { accept: "application/json", "user-agent": USER_AGENT } });
+      if (!response.ok) throw new Error(`CFWidget 请求失败（HTTP ${response.status}）`);
+      return await response.json() as CfwidgetProject;
+    })();
+    cfWidgetCache.set(path, pending);
+    pending.catch(() => cfWidgetCache.delete(path));
+  }
+  return await pending;
+}
+
+async function searchCurseForgeKeyless(query: string, kind: ContentKind): Promise<ContentProject[]> {
+  const input = query.trim();
+  const fromUrl = /curseforge\.com\/minecraft\/mc-mods\/([a-z0-9-]+)/i.exec(input)?.[1];
+  const slug = fromUrl ?? (/^[a-z0-9][a-z0-9-]{1,80}$/i.test(input) ? input.toLowerCase() : undefined);
+  if (!slug) throw new Error("CurseForge 搜索需要 API Key；未配置密钥时可直接输入 CurseForge 项目 slug（例如 jei）或项目链接");
+  const project = await cfWidget(`/minecraft/mc-mods/${encodeURIComponent(slug)}`);
+  return [{
+    projectId: String(project.id), slug, title: project.title, description: project.summary ?? "", iconUrl: project.thumbnail ?? null,
+    author: "CurseForge", downloads: project.downloads?.total ?? 0, follows: 0, categories: project.categories ?? [], projectType: kind,
+  }];
+}
 
 function cfHeaders(apiKey?: string): Record<string, string> {
   const key = apiKey?.trim() || process.env.CURSEFORGE_API_KEY?.trim();
@@ -239,6 +273,8 @@ async function cfJson<T>(url: string, apiKey?: string): Promise<T> {
 }
 
 export async function searchCurseForge(options: { query: string; kind: ContentKind; mcVersion: string; loader?: string; limit?: number; apiKey?: string }): Promise<ContentProject[]> {
+  const key = options.apiKey?.trim() || process.env.CURSEFORGE_API_KEY?.trim();
+  if (!key) return await searchCurseForgeKeyless(options.query, options.kind);
   const params = new URLSearchParams({
     gameId: "432", searchFilter: options.query.trim(), classId: String(CF_CLASS[options.kind]), pageSize: String(Math.min(30, options.limit ?? 12)), index: "0", sortField: "2", sortOrder: "desc",
   });
@@ -259,12 +295,28 @@ interface CurseForgeFile {
   dependencies?: Array<{ modId: number; relationType: number }>;
 }
 
-async function cfFiles(projectId: string, mcVersion: string, loader?: string, apiKey?: string): Promise<CurseForgeFile[]> {
+async function cfFiles(projectId: string, mcVersion: string, loader?: string, apiKey?: string, kind: ContentKind = "mod"): Promise<CurseForgeFile[]> {
   if (!/^\d+$/.test(projectId)) throw new Error("无效的 CurseForge 项目 ID");
+  const key = apiKey?.trim() || process.env.CURSEFORGE_API_KEY?.trim();
+  if (!key) {
+    const project = await cfWidget(`/${projectId}`);
+    const loaderName = loader === "neoforge" ? "neoforge" : loader?.toLowerCase();
+    return (project.files ?? []).filter((file) => {
+      const versions = (file.versions ?? []).map((value) => value.toLowerCase());
+      const versionOk = !mcVersion || versions.includes(mcVersion.toLowerCase()) || file.version?.toLowerCase() === mcVersion.toLowerCase() || versions.some((value) => value.includes(mcVersion.toLowerCase()));
+      const loaderOk = kind !== "mod" || !loaderName || versions.includes(loaderName);
+      return versionOk && loaderOk;
+    }).map((file) => ({
+      id: file.id, fileName: file.name, displayName: file.display ?? file.name,
+      releaseType: file.type === "beta" ? 2 : file.type === "alpha" ? 3 : 1,
+      fileDate: file.uploaded_at, fileLength: file.filesize,
+      gameVersions: file.versions, downloadUrl: null, hashes: [], dependencies: [],
+    }));
+  }
   const params = new URLSearchParams({ gameVersion: mcVersion, pageSize: "50" });
   const loaderType = loader ? CF_LOADER[loader] : undefined;
   if (loaderType) params.set("modLoaderType", String(loaderType));
-  const data = await cfJson<{ data?: CurseForgeFile[] }>(`${CF_API}/mods/${projectId}/files?${params}`, apiKey);
+  const data = await cfJson<{ data?: CurseForgeFile[] }>(`${CF_API}/mods/${projectId}/files?${params}`, key);
   return data.data ?? [];
 }
 
@@ -278,10 +330,10 @@ export async function listCurseForgeVersions(projectId: string, options: { mcVer
 }
 
 export async function installCurseForgeContent(gameDir: string, kind: ContentKind, projectId: string, versionId: string | undefined, mcVersion: string, loader?: string, apiKey?: string): Promise<ContentFile[]> {
-  const files = await cfFiles(projectId, mcVersion, loader, apiKey);
+  const files = await cfFiles(projectId, mcVersion, loader, apiKey, kind);
   const file = versionId ? files.find((item) => String(item.id) === versionId) : files[0];
   if (!file) throw new Error("没有找到匹配的 CurseForge 文件");
-  const url = file.downloadUrl || `https://edge.forgecdn.net/files/${Math.floor(file.id / 1000)}/${file.id % 1000}/${encodeURIComponent(file.fileName)}`;
+  const url = file.downloadUrl || `${(apiKey?.trim() || process.env.CURSEFORGE_API_KEY?.trim()) ? "https://edge.forgecdn.net" : "https://mediafilez.forgecdn.net"}/files/${Math.floor(file.id / 1000)}/${file.id % 1000}/${encodeURIComponent(file.fileName)}`;
   if (!/^https:\/\//.test(url)) throw new Error("CurseForge 文件地址不是 HTTPS");
   const response = await fetch(url, { headers: { "user-agent": USER_AGENT } });
   if (!response.ok) throw new Error(`CurseForge 下载失败（HTTP ${response.status}）`);
